@@ -64,28 +64,33 @@ class RoomFlowTests(TestCase):
         })
         round_.refresh_from_db()
         self.assertEqual(round_.state, Round.ANSWERS)
-        answerer = guest if round_.curator_id != guest.pk else third
-        self.set_player_session(room, answerer)
-        self.client.post(reverse("room", kwargs={"room_name": room.RoomName}), {
-            "action": "answer", "answer": "A tiny orchestra",
-        })
+
+        # Both non-curators must submit before the round moves to judging.
+        answerers = [player for player in (guest, third) if player.pk != round_.curator_id]
+        for player, text in zip(answerers, ("A tiny orchestra", "A suspiciously confident potato")):
+            self.set_player_session(room, player)
+            self.client.post(reverse("room", kwargs={"room_name": room.RoomName}), {
+                "action": "answer", "answer": text,
+            })
         round_.refresh_from_db()
+        self.assertEqual(round_.answers.count(), 2)
         self.assertEqual(round_.state, Round.JUDGING)
-        answer = round_.answers.get()
+        answer = round_.answers.first()
+        winner = answer.player
         self.set_player_session(room, round_.curator)
         self.client.post(reverse("room", kwargs={"room_name": room.RoomName}), {
             "action": "choose", "answer_id": answer.pk,
         })
         answer.refresh_from_db()
-        answerer.refresh_from_db()
+        winner.refresh_from_db()
         room.refresh_from_db()
         self.assertTrue(answer.is_winner)
-        self.assertEqual(answerer.score, 1)
+        self.assertEqual(winner.score, 1)
         self.assertEqual(room.phase, "result")
 
     def test_host_can_restart_after_target_score(self):
         room, host = self.create_room()
-        guest = self.join(room, "Guest")
+        self.join(room, "Guest")
         self.join(room, "Third")
         room.players.update(is_ready=True)
         self.set_player_session(room, host)
