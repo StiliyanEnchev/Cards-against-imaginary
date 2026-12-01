@@ -4,24 +4,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#171515" />
   <title>{% block title %}Cards Against Imaginary{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="{% static 'base.css' %}" />
 </head>
 <body>
-  <header>
-    Cards Against Imaginary
-  </header>
-
+  <header><a class="brand" href="{% url 'home' %}"><span class="brand-mark">CAI</span> Cards Against Imaginary</a></header>
   <main>
-      {% block content %}
-      {% endblock %}
-    </div>
+    {% if messages %}<div class="global-messages" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
+    {% block content %}{% endblock %}
   </main>
-
-  <footer>
-    &copy; {{ year|default:2025 }} Stiliyan Enchev &mdash; Have fun with words!
-  </footer>
+  <footer>&copy; {{ year|default:2026 }} Stiliyan Enchev · Have fun with words!</footer>
 </body>
 </html>

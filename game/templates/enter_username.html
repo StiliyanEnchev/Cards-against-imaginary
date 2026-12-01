@@ -1,14 +1,16 @@
 {% extends 'base.html' %}
-
+{% block title %}Join {{ room_name }} · Cards Against Imaginary{% endblock %}
 {% block content %}
-
-<h2>Enter username to join room: {{ room_name }}</h2>
-<form method="post">
-  {% csrf_token %}
-  <input type="hidden" name="game_name" value="{{ room_name }}">
-  <label for="username">Username:</label>
-  <input type="text" id="username" name="username" required>
-  <button type="submit">Join</button>
-</form>
-
+<section class="container narrow">
+  <p class="eyebrow">You have an invitation</p>
+  <h1>Join {{ room_name }}</h1>
+  <p>Pick a name your friends will recognize.</p>
+  <form method="post" class="stack-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="join">
+    <label for="username">Display name</label>
+    <input type="text" id="username" name="username" maxlength="20" autocomplete="nickname" required autofocus>
+    <button type="submit">Join the waiting room</button>
+  </form>
+</section>
 {% endblock %}

@@ -1,121 +1,129 @@
-{% extends "base.html" %}
+{% extends 'base.html' %}
 {% load static %}
-
-{% block title %}Game Room - Cards Against Imaginary{% endblock %}
-
+{% block title %}{{ room.RoomName }} · Cards Against Imaginary{% endblock %}
 {% block content %}
-<style>
-  .room-container {
-    display: flex;
-    gap: 24px;
-    min-height: 65vh;
-    padding: 16px 0;
-    font-family: 'Roboto', sans-serif;
-    color: #fff;
-  }
+<div class="room-layout" data-refresh>
+  <section class="container game-panel">
+    <div class="room-heading">
+      <div><p class="eyebrow">Private game room</p><h1>{{ room.RoomName }}</h1></div>
+      <button type="button" class="button-secondary" id="copy-invite" data-url="{{ invite_url }}">Copy invite link</button>
+    </div>
+    <p class="muted">Share this link with friends so they can join.</p>
+    {% if messages %}{% for message in messages %}<p class="notice">{{ message }}</p>{% endfor %}{% endif %}
 
-  .main-content {
-    flex: 1;
-    padding: 0 12px;
-  }
+    {% if room.phase == 'waiting' %}
+      <div class="status-card">
+        <p class="eyebrow">Waiting room</p>
+        <h2>Get your crew together</h2>
+        <p>At least 3 players need to be ready. The host starts the game when everyone is set.</p>
+        <form method="post">
+          {% csrf_token %}<input type="hidden" name="action" value="ready">
+          <button type="submit" class="button-secondary">{% if player.is_ready %}I'm ready ✓ (click to change){% else %}I'm ready{% endif %}</button>
+        </form>
+        {% if player.is_host %}
+        <form method="post">
+          {% csrf_token %}<input type="hidden" name="action" value="start">
+          <button type="submit" {% if ready_count < 3 %}disabled{% endif %}>Start game{% if ready_count < 3 %} (need 3 ready){% endif %}</button>
+        </form>
+        {% endif %}
+      </div>
+    {% elif room.phase == 'playing' and round %}
+      <div class="status-card" data-deadline="{{ deadline_timestamp|default:'' }}">
+        <div class="round-line"><span class="eyebrow">Round {{ round.number }}</span><span class="timer" id="timer" aria-live="polite"></span></div>
+        {% if round.state == 'prompt' %}
+          {% if player == round.curator %}
+            <h2>Your turn to write a prompt</h2>
+            <p>Write one sentence and put the blank exactly where a funny answer should go.</p>
+            <form method="post" class="stack-form">
+              {% csrf_token %}<input type="hidden" name="action" value="prompt">
+              <label for="prompt">Your sentence (include _____)</label>
+              <textarea name="prompt" id="prompt" maxlength="250" rows="4" required placeholder="The secret ingredient was _____."></textarea>
+              <button type="submit">Send prompt to everyone</button>
+            </form>
+          {% else %}
+            <h2>{{ round.curator.name }} is writing the prompt…</h2>
+            <p>Get ready to fill in the blank.</p>
+          {% endif %}
+        {% elif round.state == 'answers' %}
+          <h2>{{ round.prompt|linebreaksbr }}</h2>
+          {% if player == round.curator %}
+            <p>Answers are coming in anonymously: {{ submitted_count }} / {{ eligible_count }}</p>
+          {% elif has_answer %}
+            <p class="success">Your answer is in. Waiting for the others…</p>
+          {% else %}
+            <form method="post" class="stack-form">
+              {% csrf_token %}<input type="hidden" name="action" value="answer">
+              <label for="answer">Your answer</label>
+              <textarea name="answer" id="answer" maxlength="160" rows="3" required placeholder="Make it memorable…"></textarea>
+              <button type="submit">Submit anonymously</button>
+            </form>
+          {% endif %}
+        {% elif round.state == 'judging' %}
+          <h2>{{ round.prompt|linebreaksbr }}</h2>
+          {% if player == round.curator %}
+            <p>Choose your favorite. Answers are shuffled and anonymous.</p>
+            <div class="answer-grid">
+              {% for answer in answers %}
+                <form method="post" class="answer-card">
+                  {% csrf_token %}<input type="hidden" name="action" value="choose"><input type="hidden" name="answer_id" value="{{ answer.pk }}">
+                  <button type="submit" class="answer-choice">{{ answer.text }}</button>
+                </form>
+              {% empty %}<p>No answers were submitted this round.</p>{% endfor %}
+            </div>
+          {% else %}
+            <p>The curator is choosing the winner. Your answers are still hidden.</p>
+          {% endif %}
+        {% endif %}
+      </div>
+    {% elif room.phase == 'result' and round %}
+      <div class="status-card">
+        <p class="eyebrow">Round {{ round.number }} result</p>
+        <h2>{{ round.prompt|default:'No prompt was submitted this round.'|linebreaksbr }}</h2>
+        {% for answer in answers %}
+          <div class="revealed-answer {% if answer.is_winner %}winner-answer{% endif %}">
+            <p>“{{ answer.text }}”</p>
+            <span>{% if answer.is_winner %}🏆 {% endif %}{{ answer.player.name }}{% if answer.is_winner %} wins this round!{% endif %}</span>
+          </div>
+        {% empty %}<p>No answers this round.</p>{% endfor %}
+        {% if player.is_host %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="next"><button type="submit">Start round {{ room.round_number|add:1 }}</button></form>{% else %}<p>Waiting for the host to start the next round.</p>{% endif %}
+      </div>
+    {% elif room.phase == 'finished' and round %}
+      <div class="status-card winner-banner">
+        <p class="eyebrow">Game over · {{ round.number }} rounds played</p>
+        <h2>{{ answers|dictsortreversed:'is_winner'|first.player.name }} wins!</h2>
+        <p>First to {{ room.target_score }} points. Great game!</p>
+        {% if player.is_host %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="restart"><button type="submit">Play again</button></form>{% else %}<p>The host can start another game when ready.</p>{% endif %}
+      </div>
+    {% endif %}
+  </section>
 
-  .main-content h1 {
-    font-weight: 700;
-    font-size: 1.9rem;
-    margin-bottom: 12px;
-    color: #FFD700; /* bright yellow for headings */
-  }
-
-  .main-content p {
-    font-size: 1rem;
-    color: #ddd;
-    margin-bottom: 36px;
-  }
-
-  aside.sidebar {
-    width: 260px;
-    background-color: #FFD700; /* yellow panel */
-    border: none;
-    border-radius: 6px;
-    padding: 18px 20px;
-    box-sizing: border-box;
-    color: #000; /* black text on yellow */
-  }
-
-  aside.sidebar h3 {
-    margin: 0 0 14px 0;
-    font-weight: 700;
-    font-size: 1.25rem;
-    border-bottom: 1px solid rgba(0,0,0,0.2);
-    padding-bottom: 6px;
-  }
-
-  ul.players-list {
-    list-style: none;
-    padding: 0;
-    margin: 0 0 26px 0;
-    max-height: 280px;
-    overflow-y: auto;
-  }
-
-  ul.players-list li {
-    padding: 7px 10px;
-    border-bottom: 1px solid rgba(0,0,0,0.1);
-    font-weight: 500;
-  }
-
-  button.start-btn {
-    width: 100%;
-    padding: 12px;
-    font-weight: 700;
-    font-size: 1rem;
-    background-color: #000;
-    border: none;
-    border-radius: 4px;
-    color: #FFD700;
-    cursor: pointer;
-    transition: all 0.2s ease;
-  }
-
-  button.start-btn:disabled {
-    background-color: #444;
-    color: #bbb;
-    cursor: not-allowed;
-  }
-
-  button.start-btn:not(:disabled):hover {
-    background-color: #FFD700;
-    color: #000;
-  }
-
-  @media (max-width: 700px) {
-    .room-container {
-      flex-direction: column;
-    }
-
-    aside.sidebar {
-      width: 100%;
-      max-height: none;
-      margin-top: 24px;
-    }
-  }
-</style>
-
-<div class="room-container">
-
-  <aside class="sidebar">
-    <h3>Players Joined</h3>
+  <aside class="container sidebar">
+    <p class="eyebrow">Players · {{ players|length }}</p>
     <ul class="players-list">
-      {% for player in players %}
-        <li>{{ player.name }}</li>
-      {% empty %}
-        <li>No players yet.</li>
+      {% for participant in players %}
+      <li><span>{{ participant.name }}{% if participant.is_host %} <span class="host-tag">HOST</span>{% endif %}</span><strong>{{ participant.score }}</strong><small>{% if room.phase == 'waiting' %}{% if participant.is_ready %}Ready{% else %}Getting ready{% endif %}{% endif %}</small></li>
       {% endfor %}
     </ul>
-
-    <button class="start-btn" {% if players|length < 2 %}disabled{% endif %}>
-      Start Game
-    </button>
+    <p class="fine-print">First to {{ room.target_score }} points wins.</p>
   </aside>
 </div>
+<script>
+(() => {
+  const copy = document.getElementById('copy-invite');
+  copy?.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(copy.dataset.url); copy.textContent = 'Copied!'; }
+    catch (_) { window.prompt('Copy this invite link:', copy.dataset.url); }
+  });
+  const timer = document.getElementById('timer');
+  const card = document.querySelector('[data-deadline]');
+  const deadline = Number(card?.dataset.deadline);
+  if (timer && deadline) {
+    const tick = () => { const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); timer.textContent = `${seconds}s left`; };
+    tick(); setInterval(tick, 1000);
+  }
+  let dirty = false;
+  document.querySelectorAll('textarea,input:not([type=hidden])').forEach(el => el.addEventListener('input', () => dirty = true));
+  setInterval(() => { if (!dirty && !document.querySelector(':focus')) window.location.reload(); }, 6000);
+})();
+</script>
 {% endblock %}
