@@ -90,7 +90,7 @@
     {% elif room.phase == 'finished' and round %}
       <div class="status-card winner-banner">
         <p class="eyebrow">Game over · {{ round.number }} rounds played</p>
-        <h2>{{ answers|dictsortreversed:'is_winner'|first.player.name }} wins!</h2>
+        {% for answer in answers %}{% if answer.is_winner %}<h2>{{ answer.player.name }} wins!</h2>{% endif %}{% endfor %}
         <p>First to {{ room.target_score }} points. Great game!</p>
         {% if player.is_host %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="restart"><button type="submit">Play again</button></form>{% else %}<p>The host can start another game when ready.</p>{% endif %}
       </div>

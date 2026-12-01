@@ -33,6 +33,9 @@ class RoomFlowTests(TestCase):
         self.assertTrue(host.is_host)
         self.assertTrue(host.is_ready)
         self.assertEqual(len(room.RoomName), 8)
+        response = self.client.get(reverse("room", kwargs={"room_name": room.RoomName}))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Waiting room")
 
     def test_requires_three_ready_players_to_start(self):
         room, host = self.create_room()
@@ -108,6 +111,9 @@ class RoomFlowTests(TestCase):
         })
         room.refresh_from_db()
         self.assertEqual(room.phase, "finished")
+        response = self.client.get(reverse("room", kwargs={"room_name": room.RoomName}))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f"{answerer.name} wins!")
         self.set_player_session(room, host)
         self.client.post(reverse("room", kwargs={"room_name": room.RoomName}), {"action": "restart"})
         room.refresh_from_db()
